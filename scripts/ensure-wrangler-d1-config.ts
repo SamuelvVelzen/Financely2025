@@ -1,0 +1,180 @@
+/**
+ * Replaces the placeholder D1 database_id in wrangler.jsonc and dist/server/wrangler.json.
+ *
+ * Resolution order:
+ * 1. Existing non-placeholder id in wrangler.jsonc
+ * 2. D1_DATABASE_ID environment variable
+ * 3. `wrangler d1 list --json` (match database_name)
+ * 4. `wrangler d1 create <database_name>` if none exists
+ *
+ * Runs at the end of `yarn build:cf` so Cloudflare CI deploy sees a valid id in dist/server/wrangler.json.
+ */
+import { execSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+const PLACEHOLDER = "00000000-0000-0000-0000-000000000000";
+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+const root = process.cwd();
+const wranglerJsoncPath = path.join(root, "wrangler.jsonc");
+const distWranglerPath = path.join(root, "dist/server/wrangler.json");
+
+type D1Row = { uuid: string; name: string };
+
+function readWranglerJsonc(): string {
+  if (!fs.existsSync(wranglerJsoncPath)) {
+    throw new Error(`Missing ${wranglerJsoncPath}`);
+  }
+  return fs.readFileSync(wranglerJsoncPath, "utf8");
+}
+
+function readDatabaseName(jsonc: string): string {
+  const match = jsonc.match(/"database_name"\s*:\s*"([^"]+)"/);
+  if (!match) {
+    throw new Error('Could not find "database_name" in wrangler.jsonc');
+  }
+  return match[1];
+}
+
+function readDatabaseId(jsonc: string): string {
+  const match = jsonc.match(/"database_id"\s*:\s*"([^"]+)"/);
+  if (!match) {
+    throw new Error('Could not find "database_id" in wrangler.jsonc');
+  }
+  return match[1];
+}
+
+function writeDatabaseIdToJsonc(jsonc: string, id: string): string {
+  return jsonc.replace(/"database_id"\s*:\s*"[^"]+"/, `"database_id": "${id}"`);
+}
+
+function parseD1List(stdout: string): D1Row[] {
+  const parsed: unknown = JSON.parse(stdout);
+  if (Array.isArray(parsed)) {
+    return parsed as D1Row[];
+  }
+  if (
+    parsed &&
+    typeof parsed === "object" &&
+    Array.isArray((parsed as { result?: unknown }).result)
+  ) {
+    return (parsed as { result: D1Row[] }).result;
+  }
+  throw new Error("Unexpected `wrangler d1 list --json` output");
+}
+
+function listRemoteD1Databases(): D1Row[] {
+  const stdout = execSync("npx wrangler d1 list --json", {
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  return parseD1List(stdout);
+}
+
+function createRemoteD1Database(name: string): string {
+  const stdout = execSync(`npx wrangler d1 create ${name}`, {
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+
+  const fromLabel = stdout.match(/database_id\s*=\s*"([^"]+)"/i);
+  if (fromLabel) {
+    return fromLabel[1];
+  }
+
+  const fallback = stdout.match(UUID_RE);
+  if (fallback) {
+    return fallback[0];
+  }
+
+  const listed = listRemoteD1Databases().find((row) => row.name === name);
+  if (listed) {
+    return listed.uuid;
+  }
+
+  throw new Error(
+    `Created or requested D1 database "${name}" but could not determine database_id.`,
+  );
+}
+
+function resolveDatabaseId(databaseName: string, currentId: string): string {
+  if (currentId !== PLACEHOLDER) {
+    return currentId;
+  }
+
+  const fromEnv = process.env.D1_DATABASE_ID?.trim();
+  if (fromEnv) {
+    if (!UUID_RE.test(fromEnv)) {
+      throw new Error("D1_DATABASE_ID must be a UUID");
+    }
+    return fromEnv;
+  }
+
+  let databases: D1Row[];
+  try {
+    databases = listRemoteD1Databases();
+  } catch (error) {
+    const hint =
+      "Log in with `wrangler login`, set CLOUDFLARE_API_TOKEN (CI), or set D1_DATABASE_ID.";
+    throw new Error(
+      `Could not list D1 databases. ${hint} ${error instanceof Error ? error.message : error}`,
+    );
+  }
+
+  const existing = databases.find((row) => row.name === databaseName);
+  if (existing) {
+    return existing.uuid;
+  }
+
+  console.log(`[d1] No remote database named "${databaseName}"; creating…`);
+  return createRemoteD1Database(databaseName);
+}
+
+function patchDistWrangler(databaseName: string, databaseId: string): void {
+  if (!fs.existsSync(distWranglerPath)) {
+    return;
+  }
+
+  const config = JSON.parse(fs.readFileSync(distWranglerPath, "utf8")) as {
+    d1_databases?: Array<{
+      binding?: string;
+      database_name?: string;
+      database_id?: string;
+    }>;
+  };
+
+  const binding = config.d1_databases?.[0];
+  if (!binding) {
+    return;
+  }
+
+  binding.database_name = databaseName;
+  binding.database_id = databaseId;
+  fs.writeFileSync(distWranglerPath, `${JSON.stringify(config, null, 2)}\n`);
+}
+
+function main(): void {
+  const jsonc = readWranglerJsonc();
+  const databaseName = readDatabaseName(jsonc);
+  const currentId = readDatabaseId(jsonc);
+  const resolvedId = resolveDatabaseId(databaseName, currentId);
+
+  if (resolvedId !== currentId) {
+    fs.writeFileSync(
+      wranglerJsoncPath,
+      writeDatabaseIdToJsonc(jsonc, resolvedId),
+    );
+    console.log(
+      `[d1] Updated wrangler.jsonc: "${databaseName}" → ${resolvedId}`,
+    );
+  }
+
+  patchDistWrangler(databaseName, resolvedId);
+
+  if (fs.existsSync(distWranglerPath)) {
+    console.log(`[d1] Patched dist/server/wrangler.json with database_id.`);
+  }
+}
+
+main();

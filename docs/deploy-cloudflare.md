@@ -19,7 +19,7 @@ Local `yarn dev` uses the same stack: Vite + `@cloudflare/vite-plugin`, Wrangler
    wrangler d1 create financely
    ```
 
-2. Copy the `database_id` from the command output into `wrangler.jsonc` under `d1_databases[0].database_id` (replace the placeholder).
+2. Either paste the `database_id` into `wrangler.jsonc`, or run **`yarn d1:sync-config`** after `wrangler login` (also runs automatically at the end of **`yarn build:cf`** on Cloudflare CI).
 
 3. Apply schema to **remote** D1 (run after every release that includes new Prisma migrations):
 
@@ -110,12 +110,13 @@ Vitest still uses file SQLite (`DATABASE_URL` in test global setup), not D1.
 
 ## Troubleshooting
 
-| Symptom               | Things to check                                                            |
-| --------------------- | -------------------------------------------------------------------------- |
-| **500** on all routes | D1 binding `DB`; migrations applied; `BETTER_AUTH_SECRET` set; Worker logs |
-| **500** on auth       | Prisma D1 adapter; schema applied to D1; cookie / `BETTER_AUTH_URL` origin |
-| Build fails           | Yarn 4 `--immutable`; `yarn prisma:generate` before build                  |
-| **1102** CPU limit    | Duplicate hostname / route; heavy work on edge                             |
+| Symptom                         | Things to check                                                                                                         |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **500** on all routes           | D1 binding `DB`; migrations applied; `BETTER_AUTH_SECRET` set; Worker logs                                              |
+| **500** on auth                 | Prisma D1 adapter; schema applied to D1; cookie / `BETTER_AUTH_URL` origin                                              |
+| Deploy **10181** (D1 not found) | Real `database_id` in `wrangler.jsonc` / `dist/server/wrangler.json`; run `yarn d1:sync-config` or set `D1_DATABASE_ID` |
+| Build fails                     | Yarn 4 `--immutable`; `yarn prisma:generate` before build                                                               |
+| **1102** CPU limit              | Duplicate hostname / route; heavy work on edge                                                                          |
 
 ## Legacy: Railway / Nitro
 
