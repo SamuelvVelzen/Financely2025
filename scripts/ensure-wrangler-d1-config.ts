@@ -117,9 +117,11 @@ function resolveDatabaseId(databaseName: string, currentId: string): string {
   } catch (error) {
     const hint =
       "Log in with `wrangler login`, set CLOUDFLARE_API_TOKEN (CI), or set D1_DATABASE_ID.";
-    throw new Error(
-      `Could not list D1 databases. ${hint} ${error instanceof Error ? error.message : error}`,
-    );
+    const detail =
+      error instanceof Error ? error.message : String(error);
+    throw new Error(`Could not list D1 databases. ${hint} ${detail}`, {
+      cause: error,
+    });
   }
 
   const existing = databases.find((row) => row.name === databaseName);

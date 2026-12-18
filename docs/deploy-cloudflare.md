@@ -102,6 +102,8 @@ yarn dev
 
 Vitest still uses file SQLite (`DATABASE_URL` in test global setup), not D1.
 
+Playwright e2e resets **local D1** (same `.wrangler/state` as `yarn dev`), runs `yarn db:d1:migrate:local`, then seeds via the D1 SQLite file before starting Vite on port 3100.
+
 ## Auth without email (for now)
 
 - Sign in with the **seeded** user works with email/password.
@@ -110,13 +112,14 @@ Vitest still uses file SQLite (`DATABASE_URL` in test global setup), not D1.
 
 ## Troubleshooting
 
-| Symptom                         | Things to check                                                                                                         |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| **500** on all routes           | D1 binding `DB`; migrations applied; `BETTER_AUTH_SECRET` set; Worker logs                                              |
-| **500** on auth                 | Prisma D1 adapter; schema applied to D1; cookie / `BETTER_AUTH_URL` origin                                              |
-| Deploy **10181** (D1 not found) | Real `database_id` in `wrangler.jsonc` / `dist/server/wrangler.json`; run `yarn d1:sync-config` or set `D1_DATABASE_ID` |
-| Build fails                     | Yarn 4 `--immutable`; `yarn prisma:generate` before build                                                               |
-| **1102** CPU limit              | Duplicate hostname / route; heavy work on edge                                                                          |
+| Symptom                                     | Things to check                                                                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **500** on all routes                       | D1 binding `DB`; migrations applied; `BETTER_AUTH_SECRET` set; Worker logs                                                |
+| **500** on auth                             | Prisma D1 adapter; schema applied to D1; cookie / `BETTER_AUTH_URL` origin                                                |
+| Deploy **10181** (D1 not found)             | Real `database_id` in `wrangler.jsonc` / `dist/server/wrangler.json`; run `yarn d1:sync-config` or set `D1_DATABASE_ID`   |
+| Deploy **10021** (`.prisma/client/default`) | SSR build must bundle Prisma (`vite/prisma-client-workerd-resolve.ts`); run `yarn prisma:generate` before `yarn build:cf` |
+| Build fails                                 | Yarn 4 `--immutable`; `yarn prisma:generate` before build                                                                 |
+| **1102** CPU limit                          | Duplicate hostname / route; heavy work on edge                                                                            |
 
 ## Legacy: Railway / Nitro
 
