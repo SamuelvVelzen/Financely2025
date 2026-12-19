@@ -8,7 +8,7 @@
  * Remote: tracks applied migrations in `_financely_schema_migrations` and only runs pending
  * files (safe on every deploy). Existing production DBs without the tracker are baselined once.
  */
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -20,6 +20,22 @@ const remote = process.argv.includes("--remote");
 const databaseName = process.env.D1_DATABASE_NAME ?? "financely";
 
 const MIGRATIONS_TRACKER_TABLE = "_financely_schema_migrations";
+
+const WRANGLER_CLI = path.join(
+  process.cwd(),
+  "node_modules/wrangler/bin/wrangler.js",
+);
+
+function runWrangler(
+  args: string[],
+  options?: { jsonStdout?: boolean },
+): string {
+  const stdout = execFileSync(process.execPath, [WRANGLER_CLI, ...args], {
+    encoding: "utf8",
+    stdio: options?.jsonStdout ? ["pipe", "pipe", "inherit"] : "inherit",
+  });
+  return stdout;
+}
 
 function applyLocalD1MigrationsViaPrisma() {
   const persistTo = process.env.WRANGLER_D1_PERSIST_TO?.trim();
@@ -71,17 +87,15 @@ function parseWranglerD1JsonRows(stdout: string): WranglerD1JsonRow[] {
 }
 
 function wranglerRemoteCommand(sql: string): WranglerD1JsonRow[] {
-  const stdout = execSync(
-    `wrangler d1 execute ${databaseName} --remote --json --command ${JSON.stringify(sql)}`,
-    { encoding: "utf8", stdio: ["pipe", "pipe", "inherit"] },
+  const stdout = runWrangler(
+    ["d1", "execute", databaseName, "--remote", "--json", "--command", sql],
+    { jsonStdout: true },
   );
   return parseWranglerD1JsonRows(stdout);
 }
 
 function wranglerRemoteFile(sqlPath: string): void {
-  execSync(`wrangler d1 execute ${databaseName} --remote --file="${sqlPath}"`, {
-    stdio: "inherit",
-  });
+  runWrangler(["d1", "execute", databaseName, "--remote", "--file", sqlPath]);
 }
 
 function sqlLiteral(value: string): string {
