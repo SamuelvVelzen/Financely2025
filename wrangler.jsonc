@@ -12,6 +12,7 @@
     "BETTER_AUTH_URL": "https://financely.vanvelzen.dev",
     "ENABLE_EMAIL_PASSWORD": "true",
     "ENABLE_MAGIC_LINK": "true",
+    "EMAIL_FROM": "Financely <noreply@vanvelzen.dev>",
   },
   "d1_databases": [
     {
