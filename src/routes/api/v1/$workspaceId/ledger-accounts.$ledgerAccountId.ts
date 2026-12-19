@@ -1,4 +1,5 @@
 import {
+  DELETE,
   GET,
   PATCH,
 } from "@/features/ledger-account/api/handlers/ledger-accounts.$ledgerAccountId";
@@ -11,6 +12,7 @@ export const Route = createFileRoute(
     handlers: {
       GET,
       PATCH,
+      DELETE,
     },
   },
 });

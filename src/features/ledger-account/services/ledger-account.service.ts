@@ -256,6 +256,20 @@ export class LedgerAccountService {
     return refreshed;
   }
 
+  static async delete(
+    userId: string,
+    workspaceId: IWorkspaceId,
+    id: string,
+  ): Promise<void> {
+    const existing = await prisma.ledgerAccount.findFirst({
+      where: { id, workspaceId, workspace: { userId } },
+    });
+    if (!existing) {
+      throw new Error("Account not found");
+    }
+    await prisma.ledgerAccount.delete({ where: { id } });
+  }
+
   static async assertOwnedAccount(
     userId: string,
     workspaceId: IWorkspaceId,

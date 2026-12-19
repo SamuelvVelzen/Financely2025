@@ -10,6 +10,7 @@ import { useNavWorkspaceId } from "@/features/workspace/hooks/use-nav-workspace-
 import { useQueryClient } from "@tanstack/react-query";
 import {
   createLedgerAccount,
+  deleteLedgerAccount,
   getLedgerAccounts,
   recordCashCount,
   updateLedgerAccount,
@@ -59,7 +60,24 @@ export function useUpdateLedgerAccount() {
     }: {
       accountId: string;
       input: IUpdateLedgerAccountInput;
-    }) => updateLedgerAccount(requireWorkspaceId(workspaceId), accountId, input),
+    }) =>
+      updateLedgerAccount(requireWorkspaceId(workspaceId), accountId, input),
+    onSuccess: () => {
+      if (workspaceId != null) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.ledgerAccounts(workspaceId),
+        });
+      }
+    },
+  });
+}
+
+export function useDeleteLedgerAccount() {
+  const workspaceId = useNavWorkspaceId();
+  const queryClient = useQueryClient();
+  return useFinMutation({
+    mutationFn: (accountId: string) =>
+      deleteLedgerAccount(requireWorkspaceId(workspaceId), accountId),
     onSuccess: () => {
       if (workspaceId != null) {
         void queryClient.invalidateQueries({

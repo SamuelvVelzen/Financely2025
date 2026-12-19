@@ -1,4 +1,9 @@
-import { apiGet, apiPatch, apiPost } from "@/features/shared/api/client";
+import {
+  apiDelete,
+  apiGet,
+  apiPatch,
+  apiPost,
+} from "@/features/shared/api/client";
 import type {
   ICashCountInput,
   ICreateLedgerAccountInput,
@@ -29,6 +34,15 @@ export async function updateLedgerAccount(
   return apiPatch(
     workspaceApiV1Path(workspaceId, `ledger-accounts/${accountId}`),
     input,
+  );
+}
+
+export async function deleteLedgerAccount(
+  workspaceId: IWorkspaceId,
+  accountId: string,
+): Promise<{ success: boolean }> {
+  return apiDelete(
+    workspaceApiV1Path(workspaceId, `ledger-accounts/${accountId}`),
   );
 }
 
