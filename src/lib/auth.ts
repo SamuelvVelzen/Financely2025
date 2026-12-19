@@ -32,11 +32,33 @@ const {
   apple: ENABLE_APPLE,
 } = authConfig;
 
-// Base URL for auth callbacks
-const baseURL = getEnv(
-  "BETTER_AUTH_URL",
-  process.env.BETTER_AUTH_URL || "http://localhost:3000"
-);
+function resolveBaseURL(): string {
+  const raw = process.env.BETTER_AUTH_URL?.trim();
+  if (!raw) {
+    if (process.env.NODE_ENV === "production") {
+      console.error(
+        "[auth] BETTER_AUTH_URL is not set; redirects and trusted origins may fail.",
+      );
+    }
+    return "http://localhost:3000";
+  }
+  return raw.replace(/\/$/, "");
+}
+
+function resolveTrustedOrigins(baseURL: string): string[] {
+  const origins = new Set<string>([baseURL]);
+  const extra = process.env.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [];
+  for (const entry of extra) {
+    const trimmed = entry.trim().replace(/\/$/, "");
+    if (trimmed) {
+      origins.add(trimmed);
+    }
+  }
+  return [...origins];
+}
+
+const baseURL = resolveBaseURL();
+const trustedOrigins = resolveTrustedOrigins(baseURL);
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
@@ -44,6 +66,7 @@ export const auth = betterAuth({
   }),
   secret: getEnv("BETTER_AUTH_SECRET"),
   baseURL,
+  trustedOrigins,
   basePath: "/api/auth",
 
   // Configure custom model names to match our Prisma schema

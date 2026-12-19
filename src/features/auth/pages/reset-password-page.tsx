@@ -12,6 +12,7 @@ import { Container } from "@/features/ui/container/container";
 import { Form } from "@/features/ui/form/form";
 import { useFinForm } from "@/features/ui/form/useForm";
 import { BaseInput } from "@/features/ui/input/input";
+import { useToast } from "@/features/ui/toast";
 import { Title } from "@/features/ui/typography/title";
 import { authClient } from "@/lib/auth-client";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -41,8 +42,8 @@ export function ResetPasswordPage() {
   const navigate = useNavigate();
   const mode = token ? "reset" : "request";
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const toast = useToast();
 
   const requestForm = useFinForm<RequestResetFormData>({
     resolver: zodResolver(requestResetSchema),
@@ -66,23 +67,22 @@ export function ResetPasswordPage() {
   }, [searchEmail, requestForm]);
 
   const handleRequestReset = async (data: RequestResetFormData) => {
-    setError(null);
     setLoading(true);
 
     try {
       const result = await authClient.requestPasswordReset({
         email: data.email,
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: "/reset-password",
       });
 
       if (result.error) {
-        setError(result.error.message || "An error occurred");
+        toast.error(result.error.message || "An error occurred");
         return;
       }
 
       setSuccess(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "An error occurred");
+      toast.error(err instanceof Error ? err.message : "An error occurred");
     } finally {
       setLoading(false);
     }
@@ -90,11 +90,10 @@ export function ResetPasswordPage() {
 
   const handleResetPassword = async (data: ResetPasswordFormData) => {
     if (!token) {
-      setError("Invalid or missing reset token");
+      toast.error("Invalid or missing reset token");
       return;
     }
 
-    setError(null);
     setLoading(true);
 
     try {
@@ -104,7 +103,7 @@ export function ResetPasswordPage() {
       });
 
       if (result.error) {
-        setError(result.error.message || "An error occurred");
+        toast.error(result.error.message || "An error occurred");
         return;
       }
 
@@ -113,7 +112,7 @@ export function ResetPasswordPage() {
         navigate({ to: ROUTES.LOGIN, search: { redirect: "" } });
       }, 2000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "An error occurred");
+      toast.error(err instanceof Error ? err.message : "An error occurred");
     } finally {
       setLoading(false);
     }
@@ -164,17 +163,12 @@ export function ResetPasswordPage() {
           </p>
         </div>
 
-        {error && (
-          <div className="p-4 bg-danger/10 border border-danger rounded-2xl">
-            <p className="text-danger text-sm">{error}</p>
-          </div>
-        )}
-
         {mode === "request" ? (
           <Form
             form={requestForm}
             onSubmit={handleRequestReset}
-            className="space-y-4">
+            className="space-y-4"
+          >
             <BaseInput
               name="email"
               type="email"
@@ -187,7 +181,8 @@ export function ResetPasswordPage() {
               type="submit"
               variant="primary"
               disabled={loading}
-              className="w-full">
+              className="w-full"
+            >
               {loading ? "Processing..." : "Send Reset Link"}
             </Button>
           </Form>
@@ -195,7 +190,8 @@ export function ResetPasswordPage() {
           <Form
             form={resetForm}
             onSubmit={handleResetPassword}
-            className="space-y-4">
+            className="space-y-4"
+          >
             <BaseInput
               name="password"
               type="password"
@@ -216,7 +212,8 @@ export function ResetPasswordPage() {
               type="submit"
               variant="primary"
               disabled={loading}
-              className="w-full">
+              className="w-full"
+            >
               {loading ? "Processing..." : "Reset Password"}
             </Button>
           </Form>
@@ -227,7 +224,8 @@ export function ResetPasswordPage() {
             navigate({ to: ROUTES.LOGIN, search: { redirect: "" } })
           }
           variant="primary"
-          className="mx-auto mt-4">
+          className="mx-auto mt-4"
+        >
           Back to login
         </LinkButton>
       </Container>

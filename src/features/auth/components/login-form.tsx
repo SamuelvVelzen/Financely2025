@@ -8,19 +8,12 @@ import { BaseInput } from "@/features/ui/input/input";
 import { PasswordInput } from "@/features/ui/input/password-input";
 import { NavLink } from "@/features/ui/navigation/nav-link";
 import { useToast } from "@/features/ui/toast";
+import { getAuthConfig } from "@/lib/auth-config";
 import { authClient } from "@/lib/auth-client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
-
-// Feature flags from environment (client-side check)
-const ENABLE_EMAIL_PASSWORD =
-  import.meta.env.VITE_ENABLE_EMAIL_PASSWORD !== "false";
-const ENABLE_MAGIC_LINK = import.meta.env.VITE_ENABLE_MAGIC_LINK !== "false";
-const ENABLE_GOOGLE = import.meta.env.VITE_ENABLE_GOOGLE === "true";
-const ENABLE_MICROSOFT = import.meta.env.VITE_ENABLE_MICROSOFT === "true";
-const ENABLE_APPLE = import.meta.env.VITE_ENABLE_APPLE === "true";
 
 type AuthMode = "login" | "magic-link";
 
@@ -38,11 +31,18 @@ type ILoginFormData = z.infer<typeof loginSchema>;
 type IMagicLinkFormData = z.infer<typeof magicLinkSchema>;
 
 export function LoginForm() {
+  const authConfig = getAuthConfig();
+  const {
+    emailPassword: ENABLE_EMAIL_PASSWORD,
+    magicLink: ENABLE_MAGIC_LINK,
+    google: ENABLE_GOOGLE,
+    microsoft: ENABLE_MICROSOFT,
+    apple: ENABLE_APPLE,
+  } = authConfig;
+
   const [mode, setMode] = useState<AuthMode>("login");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [magicLinkSent, setMagicLinkSent] = useState(false);
-  const [showResendButton, setShowResendButton] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
   const toast = useToast();
 
@@ -66,8 +66,6 @@ export function LoginForm() {
   });
 
   const handleLogin = async (data: ILoginFormData) => {
-    setError(null);
-    setShowResendButton(false);
     setLoading(true);
 
     try {
@@ -78,24 +76,36 @@ export function LoginForm() {
         },
         {
           onError: (ctx) => {
-            // BetterAuth returns 403 for unverified emails
             if (ctx.error.status === 403) {
-              setError("Please verify your email address before logging in.");
-              setShowResendButton(true);
+              toast.show({
+                variant: "warning",
+                title: "Email not verified",
+                message: "Click to resend the verification email",
+                onClick: () => {
+                  void handleResendVerification();
+                },
+                duration: 0,
+              });
             } else {
-              setError(ctx.error.message || "An error occurred");
+              toast.error(ctx.error.message || "An error occurred");
             }
           },
-        }
+        },
       );
 
       if (result.error) {
-        // Fallback error handling
         if (result.error.status === 403) {
-          setError("Please verify your email address before logging in.");
-          setShowResendButton(true);
+          toast.show({
+            variant: "warning",
+            title: "Email not verified",
+            message: "Click to resend the verification email",
+            onClick: () => {
+              void handleResendVerification();
+            },
+            duration: 0,
+          });
         } else {
-          setError(result.error.message || "An error occurred");
+          toast.error(result.error.message || "An error occurred");
         }
         return;
       }
@@ -104,7 +114,7 @@ export function LoginForm() {
       void navigate({ to: redirect });
     } catch (err) {
       const message = err instanceof Error ? err.message : "An error occurred";
-      setError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -126,11 +136,10 @@ export function LoginForm() {
 
       if (result.error) {
         toast.error(
-          result.error.message || "Failed to send verification email"
+          result.error.message || "Failed to send verification email",
         );
       } else {
         toast.success("Verification email sent! Please check your inbox.");
-        setShowResendButton(false);
       }
     } catch (_err) {
       toast.error("Failed to send verification email");
@@ -140,7 +149,6 @@ export function LoginForm() {
   };
 
   const handleMagicLink = async (data: IMagicLinkFormData) => {
-    setError(null);
     setLoading(true);
 
     try {
@@ -150,7 +158,6 @@ export function LoginForm() {
       });
 
       if (result.error) {
-        setError(result.error.message || "An error occurred");
         toast.error(result.error.message || "Failed to send magic link");
         return;
       }
@@ -159,7 +166,6 @@ export function LoginForm() {
       toast.success("Magic link sent! Check your email.");
     } catch (err) {
       const message = err instanceof Error ? err.message : "An error occurred";
-      setError(message);
       toast.error(message);
     } finally {
       setLoading(false);
@@ -167,9 +173,8 @@ export function LoginForm() {
   };
 
   const handleSocialLogin = async (
-    provider: "google" | "microsoft" | "apple"
+    provider: "google" | "microsoft" | "apple",
   ) => {
-    setError(null);
     setLoading(true);
 
     try {
@@ -178,57 +183,25 @@ export function LoginForm() {
         callbackURL: redirect || "/",
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "An error occurred");
+      toast.error(err instanceof Error ? err.message : "An error occurred");
       setLoading(false);
     }
   };
 
   const handleSwitchToMagicLink = () => {
     setMode("magic-link");
-    setError(null);
     magicLinkForm.reset();
   };
 
   const handleSwitchToPassword = () => {
     setMode("login");
-    setError(null);
     loginForm.reset();
   };
 
-  // Watch email value for reset password link
   const emailValue = loginForm.watch("email");
 
   return (
     <div className="space-y-6">
-      {error && (
-        <div className="p-4 bg-danger/10 border border-danger rounded-2xl space-y-2">
-          <p className="text-danger text-sm">{error}</p>
-          {ENABLE_EMAIL_PASSWORD && mode === "login" && (
-            <div className="flex flex-col gap-2 text-sm">
-              {showResendButton && (
-                <Button
-                  type="button"
-                  variant="default"
-                  clicked={handleResendVerification}
-                  disabled={resendLoading}
-                  className="w-full"
-                  loading={{
-                    isLoading: resendLoading,
-                    text: "Sending verification email",
-                  }}>
-                  Resend verification email
-                </Button>
-              )}
-              <NavLink
-                to="/reset-password"
-                search={{ email: emailValue || null, token: null }}>
-                Forgot your password?
-              </NavLink>
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Email/Password Form */}
       {ENABLE_EMAIL_PASSWORD && mode === "login" && (
         <Form
@@ -250,6 +223,13 @@ export function LoginForm() {
             autoComplete="current-password"
             disabled={loading}
           />
+
+          <NavLink
+            to="/reset-password"
+            search={{ email: emailValue || null, token: null }}
+            className="text-sm">
+            Forgot your password?
+          </NavLink>
 
           <Button
             type="submit"
@@ -306,7 +286,7 @@ export function LoginForm() {
           apple: ENABLE_APPLE,
         }}
         onProviderClick={handleSocialLogin}
-        loading={loading}
+        loading={loading || resendLoading}
       />
     </div>
   );

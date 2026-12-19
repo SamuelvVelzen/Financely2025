@@ -13,33 +13,64 @@ export type IAuthConfig = {
   apple: boolean;
 };
 
+function readEnvFlag(
+  runtimeKey: string,
+  viteKey: string,
+  defaultEnabled: boolean,
+): boolean {
+  const runtime = process.env[runtimeKey]?.trim();
+  if (runtime !== undefined && runtime !== "") {
+    return runtime !== "false";
+  }
+  if (typeof import.meta !== "undefined" && import.meta.env) {
+    const env = import.meta.env as Record<string, string | undefined>;
+    const vite = env[viteKey]?.trim();
+    if (vite !== undefined && vite !== "") {
+      return vite !== "false";
+    }
+    const runtimeClient = env[runtimeKey]?.trim();
+    if (runtimeClient !== undefined && runtimeClient !== "") {
+      return runtimeClient !== "false";
+    }
+  }
+  return defaultEnabled;
+}
+
+function readEnvOptIn(runtimeKey: string, viteKey: string): boolean {
+  const runtime = process.env[runtimeKey]?.trim();
+  if (runtime !== undefined && runtime !== "") {
+    return runtime === "true";
+  }
+  if (typeof import.meta !== "undefined" && import.meta.env) {
+    const env = import.meta.env as Record<string, string | undefined>;
+    const vite = env[viteKey]?.trim();
+    if (vite !== undefined && vite !== "") {
+      return vite === "true";
+    }
+    const runtimeClient = env[runtimeKey]?.trim();
+    if (runtimeClient !== undefined && runtimeClient !== "") {
+      return runtimeClient === "true";
+    }
+  }
+  return false;
+}
+
 /**
  * Get authentication configuration based on environment variables
  * Works on both server and client side
  */
 export function getAuthConfig(): IAuthConfig {
-  // Check if we're on the server (Node.js) or client (browser)
-  const isServer = typeof window === "undefined";
-
-  if (isServer) {
-    // Server-side: use process.env
-    return {
-      emailPassword: process.env.ENABLE_EMAIL_PASSWORD !== "false",
-      magicLink: process.env.ENABLE_MAGIC_LINK !== "false",
-      google: process.env.ENABLE_GOOGLE === "true",
-      microsoft: process.env.ENABLE_MICROSOFT === "true",
-      apple: process.env.ENABLE_APPLE === "true",
-    };
-  } else {
-    // Client-side: use import.meta.env (Vite)
-    return {
-      emailPassword: import.meta.env.VITE_ENABLE_EMAIL_PASSWORD !== "false",
-      magicLink: import.meta.env.VITE_ENABLE_MAGIC_LINK !== "false",
-      google: import.meta.env.VITE_ENABLE_GOOGLE === "true",
-      microsoft: import.meta.env.VITE_ENABLE_MICROSOFT === "true",
-      apple: import.meta.env.VITE_ENABLE_APPLE === "true",
-    };
-  }
+  return {
+    emailPassword: readEnvFlag(
+      "ENABLE_EMAIL_PASSWORD",
+      "VITE_ENABLE_EMAIL_PASSWORD",
+      true,
+    ),
+    magicLink: readEnvFlag("ENABLE_MAGIC_LINK", "VITE_ENABLE_MAGIC_LINK", true),
+    google: readEnvOptIn("ENABLE_GOOGLE", "VITE_ENABLE_GOOGLE"),
+    microsoft: readEnvOptIn("ENABLE_MICROSOFT", "VITE_ENABLE_MICROSOFT"),
+    apple: readEnvOptIn("ENABLE_APPLE", "VITE_ENABLE_APPLE"),
+  };
 }
 
 /**

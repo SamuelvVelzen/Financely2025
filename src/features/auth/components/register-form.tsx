@@ -14,14 +14,11 @@ import { TextInput } from "@/features/ui/input/text-input";
 import { NavLink } from "@/features/ui/navigation/nav-link";
 import { useToast } from "@/features/ui/toast";
 import { authClient } from "@/lib/auth-client";
+import { getAuthConfig } from "@/lib/auth-config";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
-
-// Feature flags from environment (client-side check)
-const ENABLE_EMAIL_PASSWORD =
-  import.meta.env.VITE_ENABLE_EMAIL_PASSWORD !== "false";
 
 // Validation schema
 const registerSchema = z
@@ -41,8 +38,8 @@ const registerSchema = z
 type RegisterFormData = z.infer<typeof registerSchema>;
 
 export function RegisterForm() {
+  const { emailPassword: ENABLE_EMAIL_PASSWORD } = getAuthConfig();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const toast = useToast();
   const navigate = useNavigate({ from: "/register" });
 
@@ -61,7 +58,6 @@ export function RegisterForm() {
   });
 
   const handleRegister = async (data: RegisterFormData) => {
-    setError(null);
     setLoading(true);
 
     try {
@@ -78,7 +74,6 @@ export function RegisterForm() {
       });
 
       if (result.error) {
-        setError(result.error.message || "An error occurred");
         toast.error(result.error.message || "Registration failed");
         return;
       }
@@ -92,7 +87,6 @@ export function RegisterForm() {
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : "An error occurred";
-      setError(message);
       toast.error(message);
     } finally {
       setLoading(false);
@@ -111,16 +105,7 @@ export function RegisterForm() {
 
   return (
     <div className="space-y-6">
-      {error && (
-        <div className="p-4 bg-danger/10 border border-danger rounded-2xl">
-          <p className="text-danger text-sm">{error}</p>
-        </div>
-      )}
-
-      <Form
-        form={registerForm}
-        onSubmit={handleRegister}
-        className="space-y-4">
+      <Form form={registerForm} onSubmit={handleRegister} className="space-y-4">
         <div className="gap-4 grid grid-cols-[70%_30%]">
           <TextInput
             name="firstname"
@@ -178,16 +163,15 @@ export function RegisterForm() {
           loading={{
             isLoading: loading,
             text: "Creating account",
-          }}>
+          }}
+        >
           Sign Up
         </Button>
       </Form>
 
       <div className="text-center text-sm">
         <span className="text-text-muted">Already have an account? </span>
-        <NavLink
-          to="/login"
-          search={{ redirect }}>
+        <NavLink to="/login" search={{ redirect }}>
           Sign in instead
         </NavLink>
       </div>

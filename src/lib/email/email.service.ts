@@ -5,6 +5,7 @@
  * In development without Resend, logs metadata only (no URLs or tokens).
  */
 
+import { APIError } from "better-auth";
 import { getEmailProvider } from "./email-config";
 import { sendEmailViaConsole } from "./providers/console.provider";
 import { sendEmailViaResend } from "./providers/resend.provider";
@@ -92,13 +93,21 @@ export class EmailService {
   }
 
   private static async sendEmail(options: EmailOptions): Promise<void> {
-    const provider = getEmailProvider();
+    try {
+      const provider = getEmailProvider();
 
-    if (provider === "resend") {
-      await sendEmailViaResend(options);
-      return;
+      if (provider === "resend") {
+        await sendEmailViaResend(options);
+        return;
+      }
+
+      await sendEmailViaConsole(options);
+    } catch (err) {
+      console.error("[email] Failed to send message:", err);
+      throw new APIError("INTERNAL_SERVER_ERROR", {
+        message:
+          "We couldn't send the email right now. Please try again later.",
+      });
     }
-
-    await sendEmailViaConsole(options);
   }
 }

@@ -6,6 +6,7 @@
  */
 
 import { clearOfflineOutboxBeforeSignOut } from "@/features/shared/offline/clear-offline-outbox-on-sign-out";
+import { getAuthConfig } from "./auth-config";
 import {
   inferAdditionalFields,
   magicLinkClient,
@@ -21,13 +22,15 @@ const getBaseURL = (): string => {
   return process.env.BETTER_AUTH_URL || "http://localhost:3000";
 };
 
+const clientAuthConfig = getAuthConfig();
+
 export const authClient = createAuthClient({
   baseURL: getBaseURL(),
   plugins: [
     // Infer additional fields from server auth config
     inferAdditionalFields<typeof auth>(),
     // Magic link client plugin (if enabled)
-    ...(process.env.ENABLE_MAGIC_LINK !== "false" ? [magicLinkClient()] : []),
+    ...(clientAuthConfig.magicLink ? [magicLinkClient()] : []),
   ],
 });
 
