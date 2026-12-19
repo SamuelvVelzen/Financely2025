@@ -44,18 +44,21 @@ Avoid attaching the same hostname to two Cloudflare products (Pages and a Worker
 
 ## Environment variables
 
-Set these on the Worker (**Settings → Variables and secrets**) for production.
+Use **`wrangler.jsonc` → `vars`** for non-secret values that must stay in sync with deploys (see Cloudflare’s “Update your Wrangler configuration” banner when you edit vars only in the dashboard). Set **secrets** in the Worker UI (**Settings → Variables and secrets**) or via `wrangler secret put`.
 
-| Variable                     | Example                           | Notes                                      |
-| ---------------------------- | --------------------------------- | ------------------------------------------ |
-| `NODE_ENV`                   | `production`                      |                                            |
-| `BETTER_AUTH_SECRET`         | (secret)                          | Required                                   |
-| `BETTER_AUTH_URL`            | `https://financely.vanvelzen.dev` | Must match the public URL                  |
-| `ENABLE_EMAIL_PASSWORD`      | `true`                            |                                            |
-| `VITE_ENABLE_EMAIL_PASSWORD` | `true`                            | Client bundle (build-time on CI if needed) |
-| `VITE_ENABLE_MAGIC_LINK`     | `false`                           |                                            |
-| `ENABLE_MAGIC_LINK`          | `false`                           |                                            |
-| `RATE_LIMIT_DISABLED`        | `false`                           |                                            |
+| Variable                      | Where             | Example / notes                                                     |
+| ----------------------------- | ----------------- | ------------------------------------------------------------------- |
+| `NODE_ENV`                    | `vars`            | `production`                                                        |
+| `BETTER_AUTH_URL`             | `vars`            | `https://financely.vanvelzen.dev` (no trailing slash)               |
+| `ENABLE_EMAIL_PASSWORD`       | `vars`            | `true`                                                              |
+| `ENABLE_MAGIC_LINK`           | `vars`            | `true` when Resend is configured                                    |
+| `EMAIL_FROM`                  | `vars`            | `Financely <noreply@vanvelzen.dev>` on a **verified** Resend domain |
+| `BETTER_AUTH_TRUSTED_ORIGINS` | `vars` (optional) | Comma-separated extra origins for redirects                         |
+| `RATE_LIMIT_DISABLED`         | `vars`            | `false`                                                             |
+| `BETTER_AUTH_SECRET`          | **secret**        | Required                                                            |
+| `RESEND_API_KEY`              | **secret**        | Required for magic link, verification, and password reset emails    |
+
+Auth UI feature flags read **`ENABLE_*` at runtime** (with optional `VITE_*` overrides locally). You do not need duplicate `VITE_ENABLE_*` vars in production.
 
 You do **not** set `DATABASE_URL` in production; Prisma uses the **`DB`** D1 binding via `@prisma/adapter-d1`.
 
@@ -95,11 +98,13 @@ Docs-only changes skip **e2e-smoke**, **build-cf**, and **deploy-cf**.
 
 Repository secrets (Settings → Secrets and variables → Actions):
 
-| Secret                  | Purpose                                                                                                        |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`  | Wrangler deploy + D1 migrate (Workers edit, D1 edit)                                                           |
-| `CLOUDFLARE_ACCOUNT_ID` | Account for API token                                                                                          |
-| `D1_DATABASE_ID`        | Optional; skips `wrangler d1 list` during **`yarn build:cf`** if `wrangler.jsonc` still has the placeholder id |
+| Secret                  | Purpose                                                                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `D1_DATABASE_ID`        | **Required for `build-cf`** when `wrangler.jsonc` uses the placeholder id — your financely D1 UUID (not secret, but store as a secret for convenience) |
+| `CLOUDFLARE_API_TOKEN`  | **Required for `deploy-cf`** — Wrangler deploy + `yarn db:d1:migrate:remote` (Workers + D1 permissions)                                                |
+| `CLOUDFLARE_ACCOUNT_ID` | Same as API token; Wrangler needs it with the token                                                                                                    |
+
+`build-cf` does **not** call the Cloudflare API when `D1_DATABASE_ID` is set. Without it (and without an API token), CI cannot patch `dist/server/wrangler.json`.
 
 Optional: add a GitHub **environment** named `production` on the **deploy-cf** job for approval gates.
 
@@ -143,6 +148,7 @@ Playwright e2e runs `yarn test:e2e:prepare` before tests: it resets **local D1**
 | **500** on auth                             | Prisma D1 adapter; schema applied to D1; cookie / `BETTER_AUTH_URL` origin                                                |
 | Deploy **10181** (D1 not found)             | Real `database_id` in `wrangler.jsonc` / `dist/server/wrangler.json`; run `yarn d1:sync-config` or set `D1_DATABASE_ID`   |
 | Deploy **10021** (`.prisma/client/default`) | SSR build must bundle Prisma (`vite/prisma-client-workerd-resolve.ts`); run `yarn prisma:generate` before `yarn build:cf` |
+| **`build-cf` needs `CLOUDFLARE_API_TOKEN`** | Set **`D1_DATABASE_ID`** repo secret (financely D1 UUID); build patches `dist` without calling the API                    |
 | Build fails                                 | Yarn 4 `--immutable`; `yarn prisma:generate` before build                                                                 |
 | **1102** CPU limit                          | Duplicate hostname / route; heavy work on edge                                                                            |
 

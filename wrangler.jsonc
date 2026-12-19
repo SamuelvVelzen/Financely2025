@@ -7,6 +7,12 @@
   "observability": {
     "enabled": true,
   },
+  "vars": {
+    "NODE_ENV": "production",
+    "BETTER_AUTH_URL": "https://financely.vanvelzen.dev",
+    "ENABLE_EMAIL_PASSWORD": "true",
+    "ENABLE_MAGIC_LINK": "true",
+  },
   "d1_databases": [
     {
       "binding": "DB",
