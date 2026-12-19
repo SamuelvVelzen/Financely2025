@@ -7,7 +7,7 @@
  * 3. `wrangler d1 list --json` (match database_name)
  * 4. `wrangler d1 create <database_name>` if none exists
  *
- * Run via `yarn d1:patch-deploy-wrangler` before deploy (CI `deploy-cf` and `yarn deploy`).
+ * Run via `yarn d1:patch-deploy-wrangler` or `maybe-patch-deploy-wrangler` (end of `yarn build:cf` on Workers Builds).
  * `yarn build:cf` is a Vite build only and does not need Cloudflare credentials.
  */
 import { execSync } from "node:child_process";
@@ -132,7 +132,7 @@ function resolveDatabaseId(databaseName: string, currentId: string): string {
     return fromEnv;
   }
 
-  if (process.env.CI === "true" && !hasWranglerApiCredentials()) {
+  if (process.env.GITHUB_ACTIONS === "true" && !hasWranglerApiCredentials()) {
     throw ciMissingD1ConfigError();
   }
 
@@ -140,7 +140,7 @@ function resolveDatabaseId(databaseName: string, currentId: string): string {
   try {
     databases = listRemoteD1Databases();
   } catch (error) {
-    if (process.env.CI === "true") {
+    if (process.env.GITHUB_ACTIONS === "true") {
       throw ciMissingD1ConfigError();
     }
     const hint =
@@ -189,7 +189,7 @@ function main(): void {
   const currentId = readDatabaseId(jsonc);
   const resolvedId = resolveDatabaseId(databaseName, currentId);
 
-  const persistToJsonc = process.env.CI !== "true";
+  const persistToJsonc = process.env.GITHUB_ACTIONS !== "true";
   if (persistToJsonc && resolvedId !== currentId) {
     fs.writeFileSync(
       wranglerJsoncPath,
@@ -205,7 +205,7 @@ function main(): void {
   }
 
   if (!fs.existsSync(distWranglerPath)) {
-    if (process.env.CI === "true") {
+    if (process.env.GITHUB_ACTIONS === "true") {
       throw new Error(
         `Missing ${distWranglerPath}. Run the Cloudflare build and download the artifact before patching.`,
       );

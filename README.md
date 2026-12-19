@@ -202,7 +202,7 @@ Local dev and production builds use **TanStack Start** on **Cloudflare Workers**
 yarn db:d1:migrate:local   # first time / after new migrations
 yarn dev
 yarn build:cf              # deploy artifact
-yarn deploy                # build + wrangler deploy
+yarn deploy                # build + remote D1 migrate + wrangler deploy
 ```
 
 `yarn build` generates the Prisma Client, builds the Worker bundle, then writes the service worker via `scripts/generate-sw.ts`.

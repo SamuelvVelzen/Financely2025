@@ -18,7 +18,7 @@
     {
       "binding": "DB",
       "database_name": "financely",
-      // Placeholder is replaced by scripts/ensure-wrangler-d1-config.ts (build:cf / d1:sync-config), or set D1_DATABASE_ID.
+      // Placeholder is replaced when patching dist (yarn build:cf / d1:sync-config), or set D1_DATABASE_ID on Workers Builds.
       "database_id": "00000000-0000-0000-0000-000000000000",
     },
   ],

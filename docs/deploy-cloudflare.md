@@ -19,9 +19,9 @@ Local `yarn dev` uses the same stack: Vite + `@cloudflare/vite-plugin`, Wrangler
    wrangler d1 create financely
    ```
 
-2. Either paste the `database_id` into `wrangler.jsonc`, or run **`yarn d1:sync-config`** after `wrangler login`. CI keeps the placeholder in git and patches **`dist/server/wrangler.json`** during **`deploy-cf`** via **`yarn d1:patch-deploy-wrangler`**.
+2. Either paste the `database_id` into `wrangler.jsonc`, or run **`yarn d1:sync-config`** after `wrangler login`. Production deploys keep the placeholder in git; **`yarn build:cf`** patches **`dist/server/wrangler.json`** on Cloudflare Workers Builds (see below).
 
-3. Apply schema to **remote** D1 (run after every release that includes new Prisma migrations):
+3. **Remote** D1 schema is applied automatically on each production deploy (`yarn deploy:dist` / Workers Builds deploy command). To run manually:
 
    ```bash
    yarn db:d1:migrate:remote
@@ -72,49 +72,43 @@ Guards from `.env.example` still apply (`SEED_ALLOW_IN_PRODUCTION`, etc.). Do no
 
 ## Build and deploy
 
+**Production** uses **Cloudflare Workers Builds** (Git on `main` → build → deploy). **GitHub Actions** only runs tests (no Worker deploy).
+
+### Cloudflare Workers Builds (production)
+
+Use the **built** Worker config, not repo-root `wrangler.jsonc`:
+
+| Setting            | Value                                                          |
+| ------------------ | -------------------------------------------------------------- |
+| **Build command**  | `corepack enable && yarn install --immutable && yarn build:cf` |
+| **Deploy command** | `yarn deploy:dist`                                             |
+
+`yarn build:cf` runs Vite, then **`maybe-patch-deploy-wrangler`**: on Cloudflare’s build image it resolves your financely D1 id (via project variable **`D1_DATABASE_ID`** or `wrangler d1 list` using Workers CI auth) and patches **`dist/server/wrangler.json`**. Without that patch you will see error **10181** (placeholder `00000000-…`).
+
+Optional Worker project variables:
+
+| Variable         | Purpose                                                    |
+| ---------------- | ---------------------------------------------------------- |
+| `D1_DATABASE_ID` | Financely D1 UUID — avoids `wrangler d1 list` during build |
+
+**`yarn deploy:dist`** runs **`yarn db:d1:migrate:remote`** (applies any new `prisma/migrations/*` to production D1), then **`wrangler deploy`**.
+
+### Local deploy
+
 ```bash
-corepack enable
-yarn install --immutable
-yarn build:cf
 yarn deploy
 ```
 
-Or:
-
-```bash
-yarn deploy
-```
+(`yarn deploy` = `yarn build:cf` then `yarn deploy:dist` — patch D1 id, migrate remote D1, deploy Worker.)
 
 ### GitHub Actions (`.github/workflows/ci.yml`)
 
-Pipeline order for app changes:
+Quality gates only — **not** deploy:
 
 1. **`check`** — `yarn check` (always)
-2. **`e2e-smoke`** — after **check** passes (app changes only): prepare local D1 + Playwright smoke (Playwright Docker image)
-3. **`build-cf`** — only when **check** and **e2e-smoke** both succeeded; **`yarn build:cf`** (Vite + PWA only; **no Cloudflare API**)
-4. **`deploy-cf`** — only on **push to `main`/`master`** after **build-cf** succeeds; **`yarn d1:patch-deploy-wrangler`**, **`yarn db:d1:migrate:remote`**, then **`wrangler deploy`**
+2. **`e2e-smoke`** — after **check** passes (app changes only): prepare local D1 + Playwright smoke
 
-Docs-only changes skip **e2e-smoke**, **build-cf**, and **deploy-cf**.
-
-Repository secrets (Settings → Secrets and variables → Actions):
-
-| Secret                  | Purpose                                                                                                               |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `D1_DATABASE_ID`        | **Deploy only** — financely D1 UUID when `wrangler.jsonc` still has the placeholder (patches the downloaded artifact) |
-| `CLOUDFLARE_API_TOKEN`  | **Deploy only** — Wrangler deploy + `yarn db:d1:migrate:remote` (Workers + D1 permissions)                            |
-| `CLOUDFLARE_ACCOUNT_ID` | Used with the API token on **`deploy-cf`** only                                                                       |
-
-**`build-cf` uses no repository secrets.** All three values above are scoped to the **`deploy-cf`** job.
-
-Optional: add a GitHub **environment** named `production` on the **deploy-cf** job for approval gates.
-
-Local equivalent:
-
-```bash
-yarn deploy
-```
-
-(`yarn deploy` runs build → patch `dist/server/wrangler.json` → `wrangler deploy`. Run **`yarn db:d1:migrate:remote`** first when migrations changed.)
+Docs-only changes skip **e2e-smoke**.
 
 ### Post-deploy checks
 
@@ -142,15 +136,15 @@ Playwright e2e runs `yarn test:e2e:prepare` before tests: it resets **local D1**
 
 ## Troubleshooting
 
-| Symptom                                     | Things to check                                                                                                           |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **500** on all routes                       | D1 binding `DB`; migrations applied; `BETTER_AUTH_SECRET` set; Worker logs                                                |
-| **500** on auth                             | Prisma D1 adapter; schema applied to D1; cookie / `BETTER_AUTH_URL` origin                                                |
-| Deploy **10181** (D1 not found)             | Real `database_id` in `wrangler.jsonc` / `dist/server/wrangler.json`; run `yarn d1:sync-config` or set `D1_DATABASE_ID`   |
-| Deploy **10021** (`.prisma/client/default`) | SSR build must bundle Prisma (`vite/prisma-client-workerd-resolve.ts`); run `yarn prisma:generate` before `yarn build:cf` |
-| **Deploy needs D1 / API token**             | Secrets are only on **`deploy-cf`**; set **`D1_DATABASE_ID`** or **`CLOUDFLARE_API_TOKEN`** + account id                  |
-| Build fails                                 | Yarn 4 `--immutable`; `yarn prisma:generate` before build                                                                 |
-| **1102** CPU limit                          | Duplicate hostname / route; heavy work on edge                                                                            |
+| Symptom                                     | Things to check                                                                                                                                                               |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **500** on all routes                       | D1 binding `DB`; migrations applied; `BETTER_AUTH_SECRET` set; Worker logs                                                                                                    |
+| **500** on auth                             | Prisma D1 adapter; schema applied to D1; cookie / `BETTER_AUTH_URL` origin                                                                                                    |
+| Deploy **10181** (D1 not found)             | Deploy must use `dist/server/wrangler.json`; run `yarn build:cf` (patches on CF Builds) or `yarn d1:patch-deploy-wrangler`; set `D1_DATABASE_ID` on CF or in `wrangler.jsonc` |
+| Deploy **10021** (`.prisma/client/default`) | SSR build must bundle Prisma (`vite/prisma-client-workerd-resolve.ts`); run `yarn prisma:generate` before `yarn build:cf`                                                     |
+| **Deploy needs D1 / API token**             | On Workers Builds: set **`D1_DATABASE_ID`** on the project or ensure **`yarn build:cf`** runs before deploy; deploy **`dist/server/wrangler.json`**                           |
+| Build fails                                 | Yarn 4 `--immutable`; `yarn prisma:generate` before build                                                                                                                     |
+| **1102** CPU limit                          | Duplicate hostname / route; heavy work on edge                                                                                                                                |
 
 ## Legacy: Railway / Nitro
 
