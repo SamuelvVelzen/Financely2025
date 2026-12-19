@@ -19,7 +19,7 @@ Local `yarn dev` uses the same stack: Vite + `@cloudflare/vite-plugin`, Wrangler
    wrangler d1 create financely
    ```
 
-2. Either paste the `database_id` into `wrangler.jsonc`, or run **`yarn d1:sync-config`** after `wrangler login` (also runs automatically at the end of **`yarn build:cf`** on Cloudflare CI).
+2. Either paste the `database_id` into `wrangler.jsonc`, or run **`yarn d1:sync-config`** after `wrangler login`. CI keeps the placeholder in git and patches **`dist/server/wrangler.json`** during **`deploy-cf`** via **`yarn d1:patch-deploy-wrangler`**.
 
 3. Apply schema to **remote** D1 (run after every release that includes new Prisma migrations):
 
@@ -91,30 +91,30 @@ Pipeline order for app changes:
 
 1. **`check`** — `yarn check` (always)
 2. **`e2e-smoke`** — after **check** passes (app changes only): prepare local D1 + Playwright smoke (Playwright Docker image)
-3. **`build-cf`** — only when **check** and **e2e-smoke** both succeeded; **`yarn build:cf`**
-4. **`deploy-cf`** — only on **push to `main`/`master`** after **build-cf** succeeds; **`yarn db:d1:migrate:remote`** then **`wrangler deploy`**
+3. **`build-cf`** — only when **check** and **e2e-smoke** both succeeded; **`yarn build:cf`** (Vite + PWA only; **no Cloudflare API**)
+4. **`deploy-cf`** — only on **push to `main`/`master`** after **build-cf** succeeds; **`yarn d1:patch-deploy-wrangler`**, **`yarn db:d1:migrate:remote`**, then **`wrangler deploy`**
 
 Docs-only changes skip **e2e-smoke**, **build-cf**, and **deploy-cf**.
 
 Repository secrets (Settings → Secrets and variables → Actions):
 
-| Secret                  | Purpose                                                                                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `D1_DATABASE_ID`        | **Required for `build-cf`** when `wrangler.jsonc` uses the placeholder id — your financely D1 UUID (not secret, but store as a secret for convenience) |
-| `CLOUDFLARE_API_TOKEN`  | **Required for `deploy-cf`** — Wrangler deploy + `yarn db:d1:migrate:remote` (Workers + D1 permissions)                                                |
-| `CLOUDFLARE_ACCOUNT_ID` | Same as API token; Wrangler needs it with the token                                                                                                    |
+| Secret                  | Purpose                                                                                                               |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `D1_DATABASE_ID`        | **Deploy only** — financely D1 UUID when `wrangler.jsonc` still has the placeholder (patches the downloaded artifact) |
+| `CLOUDFLARE_API_TOKEN`  | **Deploy only** — Wrangler deploy + `yarn db:d1:migrate:remote` (Workers + D1 permissions)                            |
+| `CLOUDFLARE_ACCOUNT_ID` | Used with the API token on **`deploy-cf`** only                                                                       |
 
-`build-cf` does **not** call the Cloudflare API when `D1_DATABASE_ID` is set. Without it (and without an API token), CI cannot patch `dist/server/wrangler.json`.
+**`build-cf` uses no repository secrets.** All three values above are scoped to the **`deploy-cf`** job.
 
 Optional: add a GitHub **environment** named `production` on the **deploy-cf** job for approval gates.
 
-Local equivalent before deploy:
+Local equivalent:
 
 ```bash
-yarn build:cf
-yarn db:d1:migrate:remote
 yarn deploy
 ```
+
+(`yarn deploy` runs build → patch `dist/server/wrangler.json` → `wrangler deploy`. Run **`yarn db:d1:migrate:remote`** first when migrations changed.)
 
 ### Post-deploy checks
 
@@ -148,7 +148,7 @@ Playwright e2e runs `yarn test:e2e:prepare` before tests: it resets **local D1**
 | **500** on auth                             | Prisma D1 adapter; schema applied to D1; cookie / `BETTER_AUTH_URL` origin                                                |
 | Deploy **10181** (D1 not found)             | Real `database_id` in `wrangler.jsonc` / `dist/server/wrangler.json`; run `yarn d1:sync-config` or set `D1_DATABASE_ID`   |
 | Deploy **10021** (`.prisma/client/default`) | SSR build must bundle Prisma (`vite/prisma-client-workerd-resolve.ts`); run `yarn prisma:generate` before `yarn build:cf` |
-| **`build-cf` needs `CLOUDFLARE_API_TOKEN`** | Set **`D1_DATABASE_ID`** repo secret (financely D1 UUID); build patches `dist` without calling the API                    |
+| **Deploy needs D1 / API token**             | Secrets are only on **`deploy-cf`**; set **`D1_DATABASE_ID`** or **`CLOUDFLARE_API_TOKEN`** + account id                  |
 | Build fails                                 | Yarn 4 `--immutable`; `yarn prisma:generate` before build                                                                 |
 | **1102** CPU limit                          | Duplicate hostname / route; heavy work on edge                                                                            |
 

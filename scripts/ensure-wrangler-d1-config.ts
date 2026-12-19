@@ -1,5 +1,5 @@
 /**
- * Replaces the placeholder D1 database_id in wrangler.jsonc and dist/server/wrangler.json.
+ * Replaces the placeholder D1 database_id in dist/server/wrangler.json (and locally in wrangler.jsonc).
  *
  * Resolution order:
  * 1. Existing non-placeholder id in wrangler.jsonc
@@ -7,7 +7,8 @@
  * 3. `wrangler d1 list --json` (match database_name)
  * 4. `wrangler d1 create <database_name>` if none exists
  *
- * Runs at the end of `yarn build:cf` so Cloudflare CI deploy sees a valid id in dist/server/wrangler.json.
+ * Run via `yarn d1:patch-deploy-wrangler` before deploy (CI `deploy-cf` and `yarn deploy`).
+ * `yarn build:cf` is a Vite build only and does not need Cloudflare credentials.
  */
 import { execSync } from "node:child_process";
 import fs from "node:fs";
@@ -28,7 +29,7 @@ function hasWranglerApiCredentials(): boolean {
 function ciMissingD1ConfigError(): Error {
   return new Error(
     [
-      "CI build needs a D1 database id without calling the Cloudflare API.",
+      "Deploy needs a D1 database id in dist/server/wrangler.json.",
       "Add repository secret D1_DATABASE_ID (UUID from `wrangler d1 list` or the dashboard).",
       "Alternatively set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID so Wrangler can list D1.",
       "See docs/deploy-cloudflare.md — GitHub Actions secrets.",
@@ -203,11 +204,20 @@ function main(): void {
     );
   }
 
-  patchDistWrangler(databaseName, resolvedId);
-
-  if (fs.existsSync(distWranglerPath)) {
-    console.log(`[d1] Patched dist/server/wrangler.json with database_id.`);
+  if (!fs.existsSync(distWranglerPath)) {
+    if (process.env.CI === "true") {
+      throw new Error(
+        `Missing ${distWranglerPath}. Run the Cloudflare build and download the artifact before patching.`,
+      );
+    }
+    console.warn(
+      `[d1] No ${distWranglerPath}; updated wrangler.jsonc only (run yarn build:cf to emit deploy config).`,
+    );
+    return;
   }
+
+  patchDistWrangler(databaseName, resolvedId);
+  console.log(`[d1] Patched dist/server/wrangler.json with database_id.`);
 }
 
 main();

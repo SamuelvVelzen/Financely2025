@@ -6,10 +6,11 @@
   "scripts": {
     "dev": "prisma generate && vite dev",
     "build": "prisma generate && vite build && tsx scripts/generate-sw.ts",
-    "build:cf": "yarn build && tsx scripts/ensure-wrangler-d1-config.ts",
+    "build:cf": "yarn build",
+    "d1:patch-deploy-wrangler": "tsx scripts/ensure-wrangler-d1-config.ts",
     "d1:sync-config": "tsx scripts/ensure-wrangler-d1-config.ts",
     "preview": "vite preview",
-    "deploy": "yarn build:cf && wrangler deploy --config dist/server/wrangler.json",
+    "deploy": "yarn build:cf && yarn d1:patch-deploy-wrangler && wrangler deploy --config dist/server/wrangler.json",
     "cf-typegen": "wrangler types",
     "pwa:sw": "tsx scripts/generate-sw.ts",
     "db:d1:migrate:local": "tsx scripts/apply-prisma-migrations-to-d1.ts",
