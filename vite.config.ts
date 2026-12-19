@@ -5,10 +5,8 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import tsconfigPaths from "vite-tsconfig-paths";
-import { E2E_D1_PERSIST_TO } from "./e2e/d1-local";
 import { prismaClientWorkerdResolve } from "./vite/prisma-client-workerd-resolve";
-
-const playwrightE2e = process.env.PLAYWRIGHT_E2E === "1";
+import { resolvePlaywrightE2ePersistState } from "./vite/e2e-persist-state";
 
 export default defineConfig({
   server: {
@@ -18,7 +16,7 @@ export default defineConfig({
     prismaClientWorkerdResolve(),
     cloudflare({
       viteEnvironment: { name: "ssr" },
-      persistState: playwrightE2e ? { path: E2E_D1_PERSIST_TO } : true,
+      persistState: resolvePlaywrightE2ePersistState(),
     }),
     tanstackStart(),
     viteReact(),

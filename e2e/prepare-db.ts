@@ -1,13 +1,10 @@
-import { execSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { config } from "dotenv";
+import { execSync } from "node:child_process";
+import { resolveLocalD1DatabaseUrl } from "../scripts/local-d1-path";
+import { E2E_D1_PERSIST_DIR, e2eD1Env, migrateLocalD1 } from "./d1-local";
 
 config({ path: ".env" });
-
-export const E2E_DB_PATH = path.join(process.cwd(), "prisma/data/e2e.db");
-export const E2E_DATABASE_URL = `file:${E2E_DB_PATH}`;
 
 export function resolveE2eCredentials() {
   return {
@@ -18,30 +15,29 @@ export function resolveE2eCredentials() {
   };
 }
 
+export function getE2ePersistDir(): string {
+  return process.env.WRANGLER_D1_PERSIST_TO?.trim() ?? E2E_D1_PERSIST_DIR;
+}
+
+export function getE2eDatabaseUrl(): string {
+  return resolveLocalD1DatabaseUrl(getE2ePersistDir());
+}
+
 export async function prepareE2eDatabase() {
   const { email, password } = resolveE2eCredentials();
 
-  fs.mkdirSync(path.dirname(E2E_DB_PATH), { recursive: true });
-  for (const suffix of ["", "-journal", "-wal", "-shm"]) {
-    const filePath = `${E2E_DB_PATH}${suffix}`;
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
-  }
+  migrateLocalD1();
+
+  const databaseUrl = getE2eDatabaseUrl();
 
   const env = {
-    ...process.env,
-    DATABASE_URL: E2E_DATABASE_URL,
+    ...e2eD1Env(),
+    DATABASE_URL: databaseUrl,
     RATE_LIMIT_DISABLED: "true",
     SEED_USER_EMAIL: email,
     SEED_USER_PASSWORD: password,
     NODE_ENV: "development",
   };
-
-  execSync("npx prisma db push --skip-generate", {
-    env,
-    stdio: "inherit",
-  });
 
   execSync("npx tsx prisma/seed.ts", {
     env,
@@ -49,7 +45,7 @@ export async function prepareE2eDatabase() {
   });
 
   const prisma = new PrismaClient({
-    datasources: { db: { url: E2E_DATABASE_URL } },
+    datasources: { db: { url: databaseUrl } },
   });
 
   try {
@@ -86,7 +82,7 @@ export async function prepareE2eDatabase() {
     await prisma.$disconnect();
   }
 
-  process.env.DATABASE_URL = E2E_DATABASE_URL;
+  process.env.E2E_D1_DATABASE_URL = databaseUrl;
   process.env.SEED_USER_EMAIL = email;
   process.env.SEED_USER_PASSWORD = password;
 }

@@ -82,9 +82,34 @@ Or:
 yarn deploy
 ```
 
-Cloudflare CI should use **`yarn build:cf`** (Prisma generate, Vite Worker build, PWA `sw.js`) and deploy the Wrangler output.
+### GitHub Actions (`.github/workflows/ci.yml`)
 
-After deploy, run **`yarn db:d1:migrate:remote`** if this release added migrations.
+Pipeline order for app changes:
+
+1. **`check`** — `yarn check` (always)
+2. **`e2e-smoke`** — after **check** passes (app changes only): prepare local D1 + Playwright smoke (Playwright Docker image)
+3. **`build-cf`** — only when **check** and **e2e-smoke** both succeeded; **`yarn build:cf`**
+4. **`deploy-cf`** — only on **push to `main`/`master`** after **build-cf** succeeds; **`yarn db:d1:migrate:remote`** then **`wrangler deploy`**
+
+Docs-only changes skip **e2e-smoke**, **build-cf**, and **deploy-cf**.
+
+Repository secrets (Settings → Secrets and variables → Actions):
+
+| Secret                  | Purpose                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | Wrangler deploy + D1 migrate (Workers edit, D1 edit)                                                           |
+| `CLOUDFLARE_ACCOUNT_ID` | Account for API token                                                                                          |
+| `D1_DATABASE_ID`        | Optional; skips `wrangler d1 list` during **`yarn build:cf`** if `wrangler.jsonc` still has the placeholder id |
+
+Optional: add a GitHub **environment** named `production` on the **deploy-cf** job for approval gates.
+
+Local equivalent before deploy:
+
+```bash
+yarn build:cf
+yarn db:d1:migrate:remote
+yarn deploy
+```
 
 ### Post-deploy checks
 
@@ -102,7 +127,7 @@ yarn dev
 
 Vitest still uses file SQLite (`DATABASE_URL` in test global setup), not D1.
 
-Playwright e2e resets **local D1** (same `.wrangler/state` as `yarn dev`), runs `yarn db:d1:migrate:local`, then seeds via the D1 SQLite file before starting Vite on port 3100.
+Playwright e2e runs `yarn test:e2e:prepare` before tests: it resets **local D1** at `.wrangler/e2e` (one Wrangler bootstrap + `prisma migrate deploy` via `yarn db:d1:migrate:local`), seeds the test user, then Playwright starts Vite on port **3100** with the same persist path. Remote D1 deploy still uses per-migration `wrangler d1 execute --remote`.
 
 ## Auth without email (for now)
 
