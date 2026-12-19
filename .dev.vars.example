@@ -1,0 +1,7 @@
+# Local Workers runtime secrets (Wrangler / @cloudflare/vite-plugin).
+# Copy to `.dev.vars` for `yarn dev`, or let e2e write it via yarn test:e2e:prepare.
+BETTER_AUTH_SECRET=your-secret-key-here-change-in-production
+BETTER_AUTH_URL=http://localhost:3000
+RATE_LIMIT_DISABLED=true
+ENABLE_EMAIL_PASSWORD=true
+ENABLE_MAGIC_LINK=true

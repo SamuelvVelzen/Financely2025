@@ -1,10 +1,10 @@
 import { PrismaClient } from "@prisma/client";
-import { config } from "dotenv";
 import { execSync } from "node:child_process";
 import { resolveLocalD1DatabaseUrl } from "../scripts/local-d1-path";
 import { E2E_D1_PERSIST_DIR, e2eD1Env, migrateLocalD1 } from "./d1-local";
+import { loadProjectDotenv } from "./load-dotenv";
 
-config({ path: ".env" });
+loadProjectDotenv();
 
 export function resolveE2eCredentials() {
   return {

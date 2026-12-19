@@ -1,9 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
-import { config } from "dotenv";
 import { STORAGE_STATE_PATH } from "./e2e/helpers/env";
+import { loadProjectDotenv } from "./e2e/load-dotenv";
+import { syncDevVarsForE2e } from "./e2e/sync-dev-vars";
 import { E2E_D1_PERSIST_DIR } from "./scripts/local-d1-path";
 
-config({ path: ".env" });
+loadProjectDotenv();
 
 const e2ePort = process.env.PLAYWRIGHT_PORT ?? "3100";
 const baseURL =
@@ -16,6 +17,8 @@ process.env.VITE_ENABLE_EMAIL_PASSWORD ??= "true";
 process.env.VITE_ENABLE_MAGIC_LINK ??= "false";
 process.env.SEED_USER_EMAIL ??= "e2e@financely.local";
 process.env.SEED_USER_PASSWORD ??= "e2e-password-123";
+
+syncDevVarsForE2e({ baseUrl: baseURL });
 
 export default defineConfig({
   testDir: "./e2e",

@@ -127,7 +127,7 @@ yarn dev
 
 Vitest still uses file SQLite (`DATABASE_URL` in test global setup), not D1.
 
-Playwright e2e runs `yarn test:e2e:prepare` before tests: it resets **local D1** at `.wrangler/e2e` (one Wrangler bootstrap + `prisma migrate deploy` via `yarn db:d1:migrate:local`), seeds the test user, then Playwright starts Vite on port **3100** with the same persist path. Remote D1 deploy still uses per-migration `wrangler d1 execute --remote`.
+Playwright e2e runs `yarn test:e2e:prepare` before tests: it resets **local D1** at `.wrangler/e2e` (one Wrangler bootstrap + `prisma migrate deploy` via `yarn db:d1:migrate:local`), seeds the test user, writes **`.dev.vars`** (Workers runtime secrets for Vite dev — see [`.dev.vars.example`](../.dev.vars.example)), then Playwright starts Vite on port **3100** with the same persist path. Remote D1 deploy still uses per-migration `wrangler d1 execute --remote`.
 
 ## Auth without email (for now)
 
