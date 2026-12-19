@@ -16,6 +16,26 @@ import path from "node:path";
 const PLACEHOLDER = "00000000-0000-0000-0000-000000000000";
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
+function envValue(key: string): string | undefined {
+  const value = process.env[key]?.trim();
+  return value ? value : undefined;
+}
+
+function hasWranglerApiCredentials(): boolean {
+  return Boolean(envValue("CLOUDFLARE_API_TOKEN"));
+}
+
+function ciMissingD1ConfigError(): Error {
+  return new Error(
+    [
+      "CI build needs a D1 database id without calling the Cloudflare API.",
+      "Add repository secret D1_DATABASE_ID (UUID from `wrangler d1 list` or the dashboard).",
+      "Alternatively set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID so Wrangler can list D1.",
+      "See docs/deploy-cloudflare.md — GitHub Actions secrets.",
+    ].join(" "),
+  );
+}
+
 const root = process.cwd();
 const wranglerJsoncPath = path.join(root, "wrangler.jsonc");
 const distWranglerPath = path.join(root, "dist/server/wrangler.json");
@@ -103,7 +123,7 @@ function resolveDatabaseId(databaseName: string, currentId: string): string {
     return currentId;
   }
 
-  const fromEnv = process.env.D1_DATABASE_ID?.trim();
+  const fromEnv = envValue("D1_DATABASE_ID");
   if (fromEnv) {
     if (!UUID_RE.test(fromEnv)) {
       throw new Error("D1_DATABASE_ID must be a UUID");
@@ -111,14 +131,20 @@ function resolveDatabaseId(databaseName: string, currentId: string): string {
     return fromEnv;
   }
 
+  if (process.env.CI === "true" && !hasWranglerApiCredentials()) {
+    throw ciMissingD1ConfigError();
+  }
+
   let databases: D1Row[];
   try {
     databases = listRemoteD1Databases();
   } catch (error) {
+    if (process.env.CI === "true") {
+      throw ciMissingD1ConfigError();
+    }
     const hint =
       "Log in with `wrangler login`, set CLOUDFLARE_API_TOKEN (CI), or set D1_DATABASE_ID.";
-    const detail =
-      error instanceof Error ? error.message : String(error);
+    const detail = error instanceof Error ? error.message : String(error);
     throw new Error(`Could not list D1 databases. ${hint} ${detail}`, {
       cause: error,
     });
@@ -162,13 +188,18 @@ function main(): void {
   const currentId = readDatabaseId(jsonc);
   const resolvedId = resolveDatabaseId(databaseName, currentId);
 
-  if (resolvedId !== currentId) {
+  const persistToJsonc = process.env.CI !== "true";
+  if (persistToJsonc && resolvedId !== currentId) {
     fs.writeFileSync(
       wranglerJsoncPath,
       writeDatabaseIdToJsonc(jsonc, resolvedId),
     );
     console.log(
       `[d1] Updated wrangler.jsonc: "${databaseName}" → ${resolvedId}`,
+    );
+  } else if (!persistToJsonc && resolvedId !== currentId) {
+    console.log(
+      `[d1] Resolved "${databaseName}" → ${resolvedId} (CI: dist only, wrangler.jsonc unchanged).`,
     );
   }
 
