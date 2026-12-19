@@ -124,7 +124,7 @@ describe("getTransactionAmountInCurrency", () => {
     ).toBeCloseTo(100, 2);
   });
 
-  it("returns the original amount when no rates are available", () => {
+  it("returns null when no rates are available", () => {
     expect(
       getTransactionAmountInCurrency(
         "50",
@@ -133,6 +133,18 @@ describe("getTransactionAmountInCurrency", () => {
         "2024-05-01T00:00:00.000Z",
         {},
       ),
-    ).toBe(50);
+    ).toBeNull();
+  });
+
+  it("returns null when the currency pair cannot be converted", () => {
+    expect(
+      getTransactionAmountInCurrency(
+        "50",
+        "USD",
+        "XYZ",
+        "2024-06-01T00:00:00.000Z",
+        ratesByDate,
+      ),
+    ).toBeNull();
   });
 });

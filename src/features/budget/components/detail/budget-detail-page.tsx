@@ -29,6 +29,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { HiOutlineCurrencyEuro } from "react-icons/hi2";
 import { BudgetDetailHeader } from "./budget-detail-header";
 import { BudgetDetailTagsContainer } from "./budget-detail-tags-container";
+import { BudgetUnconvertedCurrenciesWarning } from "./budget-unconverted-currencies-warning";
 import { BudgetSubscriptionsTab } from "./budget-subscriptions-tab";
 import { BudgetSummaryContainer } from "./budget-summary-container";
 
@@ -260,6 +261,13 @@ export function BudgetDetailPage({ budgetId }: IBudgetDetailPageProps) {
               periodViewLabel={periodViewLabel}
               onAddAlertTagToBudget={handleAddAlertTagToBudget}
             />
+
+            {!selectedBreakdown ? (
+              <BudgetUnconvertedCurrenciesWarning
+                currencies={comparison.unconvertedCurrencies}
+                budgetCurrency={comparison.budget.currency}
+              />
+            ) : null}
 
             <BudgetDetailTagsContainer
               items={comparison.items}

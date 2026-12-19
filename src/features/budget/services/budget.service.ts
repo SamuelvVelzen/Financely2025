@@ -3,6 +3,11 @@ import {
   calculateSpendingPace,
 } from "@/features/budget/utils/budget-overview-helpers";
 import {
+  buildRatesByDateMap,
+  getTransactionAmountInCurrency,
+} from "@/features/currency/services/conversion.service";
+import { ExchangeRateService } from "@/features/currency/services/exchange-rate.service";
+import {
   BudgetAlertSchema,
   BudgetComparisonSchema,
   BudgetItemComparisonSchema,
@@ -26,11 +31,6 @@ import {
   type ITransaction,
   type IUpdateBudgetInput,
 } from "@/features/shared/validation/schemas";
-import {
-  buildRatesByDateMap,
-  convertAmount,
-} from "@/features/currency/services/conversion.service";
-import { ExchangeRateService } from "@/features/currency/services/exchange-rate.service";
 import {
   parseAllocationsForTransaction,
   TRANSACTION_REFUND_ALLOCATION_INCLUDE,
@@ -74,46 +74,12 @@ type IPrismaBudgetItem = {
   }>;
 };
 
-function getItemMapKey(tagId: string | null, categoryType: string | null): string {
+function getItemMapKey(
+  tagId: string | null,
+  categoryType: string | null,
+): string {
   if (tagId !== null) return tagId;
   return `misc:${categoryType ?? "EXPENSE"}`;
-}
-
-function resolveRatesForDateKey(
-  ratesByDate: ReturnType<typeof buildRatesByDateMap>,
-  dateKey: string,
-): Record<string, number> | null {
-  if (ratesByDate[dateKey]) {
-    return ratesByDate[dateKey].rates;
-  }
-  const sortedKeys = Object.keys(ratesByDate).sort();
-  for (let i = sortedKeys.length - 1; i >= 0; i--) {
-    if (sortedKeys[i] <= dateKey) {
-      return ratesByDate[sortedKeys[i]].rates;
-    }
-  }
-  return sortedKeys.length > 0 ? ratesByDate[sortedKeys[0]].rates : null;
-}
-
-function getTransactionAmountInCurrency(
-  amount: string,
-  fromCurrency: string,
-  toCurrency: string,
-  transactionDate: string,
-  ratesByDate: ReturnType<typeof buildRatesByDateMap>,
-): number {
-  const numericAmount = parseFloat(amount);
-  if (fromCurrency === toCurrency) {
-    return numericAmount;
-  }
-  const rates = resolveRatesForDateKey(
-    ratesByDate,
-    transactionDate.slice(0, 10),
-  );
-  if (!rates) {
-    return numericAmount;
-  }
-  return convertAmount(numericAmount, fromCurrency, toCurrency, rates) ?? numericAmount;
 }
 
 /** Budget contribution after refund allocations (hybrid netting). */
@@ -121,7 +87,7 @@ function getTransactionBudgetContribution(
   tx: ITransaction,
   budgetCurrency: string,
   ratesByDate: ReturnType<typeof buildRatesByDateMap>,
-): number {
+): number | null {
   if (tx.type === "TRANSFER") {
     return 0;
   }
@@ -443,7 +409,7 @@ export class BudgetService {
           create: validated.items.map((item) => ({
             tagId: item.tagId,
             categoryType:
-              item.tagId === null ? item.categoryType ?? null : null,
+              item.tagId === null ? (item.categoryType ?? null) : null,
             monthlyAmounts: {
               create: item.monthlyAmounts.map((ma) => ({
                 year: ma.year,
@@ -516,7 +482,7 @@ export class BudgetService {
             budgetId,
             tagId: item.tagId,
             categoryType:
-              item.tagId === null ? item.categoryType ?? null : null,
+              item.tagId === null ? (item.categoryType ?? null) : null,
             monthlyAmounts: {
               create: item.monthlyAmounts.map((ma) => ({
                 year: ma.year,
@@ -615,12 +581,32 @@ export class BudgetService {
         parsedTransactions.map((tx) => tx.transactionDate.slice(0, 10)),
       ),
     ];
-    const ratesForDates =
-      await ExchangeRateService.getRatesForDates(transactionDateKeys);
+    const requiredCurrencies = [
+      ...new Set([
+        budget.currency,
+        ...parsedTransactions.map((tx) => tx.currency),
+      ]),
+    ];
+    const ratesForDates = await ExchangeRateService.getRatesForDates(
+      transactionDateKeys,
+      { requiredCurrencies },
+    );
     const ratesByDate = buildRatesByDateMap(ratesForDates);
+    const unconvertedCurrencies = new Set<string>();
 
-    const getBudgetAmount = (tx: ITransaction): number =>
+    const getBudgetAmount = (tx: ITransaction): number | null =>
       getTransactionBudgetContribution(tx, budget.currency, ratesByDate);
+
+    const addConvertedAmount = (sum: number, tx: ITransaction): number => {
+      const amount = getBudgetAmount(tx);
+      if (amount === null) {
+        if (tx.currency !== budget.currency) {
+          unconvertedCurrencies.add(tx.currency);
+        }
+        return sum;
+      }
+      return sum + amount;
+    };
 
     // Build key -> transactions map (key = tagId for tagged, or misc:EXPENSE/misc:INCOME for misc) and alert map
     const tagTransactionMap = new Map<string, ITransaction[]>();
@@ -657,7 +643,7 @@ export class BudgetService {
         const mapKey = getItemMapKey(item.tagId, item.categoryType ?? null);
         const itemTransactions = tagTransactionMap.get(mapKey) ?? [];
         const actualAmount = itemTransactions.reduce(
-          (sum, tx) => sum + getBudgetAmount(tx),
+          (sum, tx) => addConvertedAmount(sum, tx),
           0,
         );
         const expectedAmount = item.monthlyAmounts.reduce(
@@ -731,7 +717,7 @@ export class BudgetService {
           const mapKey = getItemMapKey(item.tagId, item.categoryType ?? null);
           const txsForTag = monthTagTxMap.get(mapKey) ?? [];
           const actual = txsForTag.reduce(
-            (s, tx) => s + getBudgetAmount(tx),
+            (s, tx) => addConvertedAmount(s, tx),
             0,
           );
           const difference = actual - expected;
@@ -771,7 +757,7 @@ export class BudgetService {
     const alerts: IBudgetAlert[] = [];
     for (const [_tagId, txs] of alertMap) {
       const totalAmount = txs.reduce(
-        (sum, tx) => sum + getBudgetAmount(tx),
+        (sum, tx) => addConvertedAmount(sum, tx),
         0,
       );
       const firstTx = txs[0];
@@ -811,6 +797,7 @@ export class BudgetService {
       alerts,
       totals,
       monthlyBreakdown,
+      unconvertedCurrencies: [...unconvertedCurrencies].sort(),
     });
   }
 
@@ -891,7 +878,12 @@ export class BudgetService {
     const budgetPercentages: number[] = [];
     const tagSpendingMap = new Map<
       string,
-      { name: string; color: string | null; emoticon: string | null; amount: number }
+      {
+        name: string;
+        color: string | null;
+        emoticon: string | null;
+        amount: number;
+      }
     >();
 
     for (const budgetData of activeBudgetsPrimaryCurrency) {
@@ -936,16 +928,16 @@ export class BudgetService {
         );
         const net = Math.max(
           0,
-          Math.round(
-            (parseFloat(tx.amount.toString()) - refunded) * 100,
-          ) / 100,
+          Math.round((parseFloat(tx.amount.toString()) - refunded) * 100) / 100,
         );
-        return getTransactionAmountInCurrency(
-          net.toString(),
-          tx.currency,
-          budget.currency,
-          tx.transactionDate.toISOString(),
-          overviewRatesByDate,
+        return (
+          getTransactionAmountInCurrency(
+            net.toString(),
+            tx.currency,
+            budget.currency,
+            tx.transactionDate.toISOString(),
+            overviewRatesByDate,
+          ) ?? 0
         );
       };
 

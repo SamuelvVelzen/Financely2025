@@ -72,7 +72,7 @@ export function getTransactionAmountInCurrency(
   toCurrency: string,
   transactionDate: string,
   ratesByDate: IRatesByDate,
-): number {
+): number | null {
   const numericAmount = parseFloat(amount);
   if (fromCurrency === toCurrency) {
     return numericAmount;
@@ -83,15 +83,13 @@ export function getTransactionAmountInCurrency(
     transactionDate.slice(0, 10),
   );
   if (!rateEntry) {
-    return numericAmount;
+    return null;
   }
 
-  return (
-    convertAmount(
-      numericAmount,
-      fromCurrency,
-      toCurrency,
-      rateEntry.rates,
-    ) ?? numericAmount
+  return convertAmount(
+    numericAmount,
+    fromCurrency,
+    toCurrency,
+    rateEntry.rates,
   );
 }

@@ -1,4 +1,6 @@
 import type { IExchangeRateProvider } from "./exchange-rate-provider.interface";
+import { CompositeProvider } from "./composite.provider";
+import { CurrencyApiProvider } from "./currency-api.provider";
 import { FrankfurterProvider } from "./frankfurter.provider";
 import { MockProvider } from "./mock.provider";
 
@@ -11,7 +13,10 @@ let cachedProvider: IExchangeRateProvider | null = null;
 export function getExchangeRateProvider(): IExchangeRateProvider {
   if (!cachedProvider) {
     cachedProvider = isProduction()
-      ? new FrankfurterProvider()
+      ? new CompositeProvider(
+          new FrankfurterProvider(),
+          new CurrencyApiProvider(),
+        )
       : new MockProvider();
   }
   return cachedProvider;

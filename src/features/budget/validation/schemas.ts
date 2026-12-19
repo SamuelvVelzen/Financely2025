@@ -230,6 +230,7 @@ export const BudgetComparisonSchema = z.object({
   alerts: z.array(BudgetAlertSchema),
   totals: BudgetTotalsSchema,
   monthlyBreakdown: z.array(BudgetMonthlyBreakdownSchema),
+  unconvertedCurrencies: z.array(CurrencySchema).default([]),
 });
 
 export const BudgetsOverviewResponseSchema = z.object({

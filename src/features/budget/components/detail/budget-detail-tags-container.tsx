@@ -391,18 +391,23 @@ export function BudgetDetailTagsContainer({
                           <div className="text-xs text-text-muted">
                             {isLoadingRates
                               ? "…"
-                              : formatCurrency(
-                                  String(
+                              : (() => {
+                                  const converted =
                                     getTransactionAmountInCurrency(
                                       tx.amount,
                                       tx.currency,
                                       budget.currency,
                                       tx.transactionDate,
                                       ratesByDate,
-                                    ),
-                                  ),
-                                  budget.currency,
-                                )}
+                                    );
+                                  if (converted === null) {
+                                    return "No exchange rate";
+                                  }
+                                  return formatCurrency(
+                                    String(converted),
+                                    budget.currency,
+                                  );
+                                })()}
                           </div>
                         )}
                       </div>

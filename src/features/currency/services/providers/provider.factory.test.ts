@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FrankfurterProvider } from "./frankfurter.provider";
+import { CompositeProvider } from "./composite.provider";
 import { MockProvider } from "./mock.provider";
 import {
   getExchangeRateProvider,
@@ -17,9 +17,9 @@ describe("getExchangeRateProvider", () => {
     expect(getExchangeRateProvider()).toBeInstanceOf(MockProvider);
   });
 
-  it("returns FrankfurterProvider in production", () => {
+  it("returns CompositeProvider in production", () => {
     vi.stubEnv("NODE_ENV", "production");
-    expect(getExchangeRateProvider()).toBeInstanceOf(FrankfurterProvider);
+    expect(getExchangeRateProvider()).toBeInstanceOf(CompositeProvider);
   });
 
   it("reuses the cached provider instance", () => {

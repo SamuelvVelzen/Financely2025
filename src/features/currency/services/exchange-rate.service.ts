@@ -59,11 +59,24 @@ export class ExchangeRateService {
     }
   }
 
+  private static storedRatesMissingCurrencies(
+    dbRates: Awaited<
+      ReturnType<typeof prisma.exchangeRate.findMany>
+    >,
+    requiredCurrencies: string[],
+  ): boolean {
+    if (requiredCurrencies.length === 0) {
+      return false;
+    }
+    const stored = new Set(dbRates.map((row) => row.currency));
+    return requiredCurrencies.some((code) => !stored.has(code));
+  }
+
   static async getRatesForDate(
     date: Date,
-    options: { allowFetch?: boolean } = {},
+    options: { allowFetch?: boolean; requiredCurrencies?: string[] } = {},
   ): Promise<IExchangeRatesForDate | null> {
-    const { allowFetch = true } = options;
+    const { allowFetch = true, requiredCurrencies = [] } = options;
     const normalizedDate = normalizeToUtcMidnight(date);
     const dateKey = toDateKey(normalizedDate);
 
@@ -74,7 +87,12 @@ export class ExchangeRateService {
     let stale = false;
     let fallbackDate: string | undefined;
 
-    if (dbRates.length === 0 && allowFetch) {
+    const needsFetch =
+      allowFetch &&
+      (dbRates.length === 0 ||
+        this.storedRatesMissingCurrencies(dbRates, requiredCurrencies));
+
+    if (needsFetch) {
       try {
         await this.fetchAndStoreRates(normalizedDate);
         dbRates = await prisma.exchangeRate.findMany({
@@ -117,14 +135,20 @@ export class ExchangeRateService {
 
   static async getRatesForDates(
     dates: string[],
+    options: { requiredCurrencies?: string[] } = {},
   ): Promise<IExchangeRatesForDate[]> {
     await this.ensureTodayRates();
 
     const uniqueDates = [...new Set(dates)].sort();
     const results: IExchangeRatesForDate[] = [];
+    const required = [
+      ...new Set(options.requiredCurrencies ?? []),
+    ].filter(Boolean);
 
     for (const dateKey of uniqueDates) {
-      const rates = await this.getRatesForDate(parseDateKey(dateKey));
+      const rates = await this.getRatesForDate(parseDateKey(dateKey), {
+        requiredCurrencies: required,
+      });
       if (rates) {
         results.push(rates);
       }
