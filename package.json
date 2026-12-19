@@ -15,7 +15,7 @@
     "cf-typegen": "wrangler types",
     "pwa:sw": "tsx scripts/generate-sw.ts",
     "db:d1:migrate:local": "tsx scripts/apply-prisma-migrations-to-d1.ts",
-    "db:d1:migrate:remote": "tsx scripts/apply-prisma-migrations-to-d1.ts --remote",
+    "db:d1:migrate:remote": "tsx scripts/ensure-wrangler-d1-config.ts && tsx scripts/apply-prisma-migrations-to-d1.ts --remote",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "check": "yarn typecheck && yarn lint && yarn test",

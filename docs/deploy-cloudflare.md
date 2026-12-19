@@ -24,7 +24,8 @@ Local `yarn dev` uses the same stack: Vite + `@cloudflare/vite-plugin`, Wrangler
 3. **Remote** D1 schema is applied automatically on each production deploy (`yarn deploy:dist` / Workers Builds deploy command). To run manually:
 
    ```bash
-   yarn db:d1:migrate:remote
+   yarn d1:sync-config          # resolves placeholder database_id in wrangler.jsonc
+   yarn db:d1:migrate:remote    # sync + apply pending migrations
    ```
 
 4. For local dev / preview against local D1:
@@ -33,7 +34,9 @@ Local `yarn dev` uses the same stack: Vite + `@cloudflare/vite-plugin`, Wrangler
    yarn db:d1:migrate:local
    ```
 
-Prisma migrations live under `prisma/migrations/`. Local `db:d1:migrate:local` uses `prisma migrate deploy`. Remote `db:d1:migrate:remote` (and **`yarn deploy:dist`**) applies **only pending** migrations, tracked in D1 table `_financely_schema_migrations` — it does **not** re-run init or wipe data. Existing production DBs are **baselined** once on first deploy with this tracker.
+Prisma migrations live under `prisma/migrations/`. Both `db:d1:migrate:local` and `db:d1:migrate:remote` apply SQL via Wrangler and track progress in D1 table `_financely_schema_migrations` — only **pending** migrations run; existing production DBs are **baselined** by schema checks when the tracker is empty.
+
+**Remote migrate requires auth:** run `npx wrangler login` in an interactive terminal before `yarn db:d1:migrate:remote`, or set `CLOUDFLARE_API_TOKEN`. If you see a `CLOUDFLARE_API_TOKEN` error, your Wrangler session is missing or expired.
 
 ## DNS and custom domain
 

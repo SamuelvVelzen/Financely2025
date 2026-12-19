@@ -1,19 +1,20 @@
+import { Currency } from "@/features/currency/components/currency";
 import {
   useCashCount,
   useCreateLedgerAccount,
   useLedgerAccounts,
 } from "@/features/ledger-account/hooks/useLedgerAccounts";
-import { Currency } from "@/features/currency/components/currency";
-import { Container } from "@/features/ui/container/container";
-import { Title } from "@/features/ui/typography/title";
 import { Button } from "@/features/ui/button/button";
-import { TextInput } from "@/features/ui/input/text-input";
+import { Container } from "@/features/ui/container/container";
+import { QueryErrorState } from "@/features/ui/container/query-error-state";
 import { ResponsiveDialog } from "@/features/ui/dialog/responsive-dialog";
+import { TextInput } from "@/features/ui/input/text-input";
+import { Title } from "@/features/ui/typography/title";
 import { useState } from "react";
 import { HiWallet } from "react-icons/hi2";
 
 export function LedgerAccountsPage() {
-  const { data, isLoading } = useLedgerAccounts();
+  const { data, isLoading, error, refetch } = useLedgerAccounts();
   const createAccount = useCreateLedgerAccount();
   const cashCount = useCashCount();
   const [createOpen, setCreateOpen] = useState(false);
@@ -38,6 +39,12 @@ export function LedgerAccountsPage() {
 
       {isLoading ? (
         <p className="text-sm text-text-muted">Loading accounts…</p>
+      ) : error ? (
+        <QueryErrorState
+          title="Unable to load accounts"
+          message={error.message}
+          onRetry={() => void refetch()}
+        />
       ) : accounts.length === 0 ? (
         <p className="text-sm text-text-muted">
           Create ING, N26, or a cash wallet to track transfers and balances.
@@ -47,7 +54,8 @@ export function LedgerAccountsPage() {
           {accounts.map((account) => (
             <li
               key={account.id}
-              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
+            >
               <div>
                 <p className="font-medium">{account.name}</p>
                 <p className="text-xs text-text-muted">{account.kind}</p>
@@ -61,7 +69,8 @@ export function LedgerAccountsPage() {
                   <Button
                     size="sm"
                     variant="default"
-                    clicked={() => setCashTargetId(account.id)}>
+                    clicked={() => setCashTargetId(account.id)}
+                  >
                     Count cash
                   </Button>
                 ) : null}
@@ -106,7 +115,8 @@ export function LedgerAccountsPage() {
                     },
                   },
                 );
-              }}>
+              }}
+            >
               Save
             </Button>
           </div>
@@ -141,7 +151,8 @@ export function LedgerAccountsPage() {
                     },
                   },
                 );
-              }}>
+              }}
+            >
               Save
             </Button>
           </div>

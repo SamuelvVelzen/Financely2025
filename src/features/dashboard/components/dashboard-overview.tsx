@@ -17,15 +17,14 @@ export function DashboardOverview() {
       <Container>
         <Title className="flex items-center gap-2">
           <HiOutlineChartBar />
-          Dashboard</Title>
+          Dashboard
+        </Title>
         <p className="text-text-muted text-sm">
           Welcome to Financely. Manage your finances with ease.
         </p>
       </Container>
 
-      <Container>
-        <SplitSummaryCard />
-      </Container>
+      <SplitSummaryCard />
 
       <Container>
         <BudgetSummaryCards

@@ -458,7 +458,7 @@ export function TransactionOverview({
           />
         )}
 
-        {isEmpty && !showTransactionsLoading && (
+        {isEmpty && !showTransactionsLoading && !showTransactionsError && (
           <EmptyPage
             icon={HiArrowsRightLeft}
             emptyText={
@@ -471,18 +471,20 @@ export function TransactionOverview({
           ></EmptyPage>
         )}
 
-        {isEmptyWithFilters && !showTransactionsLoading && (
-          <EmptyPage
-            icon={HiArrowsRightLeft}
-            emptyText={
-              "No transactions match your filters. Try adjusting your search criteria or clearing your filters."
-            }
-            button={{
-              buttonContent: "Clear filters",
-              clicked: clearAllFilters,
-            }}
-          />
-        )}
+        {isEmptyWithFilters &&
+          !showTransactionsLoading &&
+          !showTransactionsError && (
+            <EmptyPage
+              icon={HiArrowsRightLeft}
+              emptyText={
+                "No transactions match your filters. Try adjusting your search criteria or clearing your filters."
+              }
+              button={{
+                buttonContent: "Clear filters",
+                clicked: clearAllFilters,
+              }}
+            />
+          )}
 
         {hasTransactions ? (
           <div className="flex flex-col gap-3">
