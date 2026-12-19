@@ -33,7 +33,7 @@ Local `yarn dev` uses the same stack: Vite + `@cloudflare/vite-plugin`, Wrangler
    yarn db:d1:migrate:local
    ```
 
-Prisma migrations live under `prisma/migrations/`; the `db:d1:migrate:*` scripts execute each `migration.sql` in order via `wrangler d1 execute`.
+Prisma migrations live under `prisma/migrations/`. Local `db:d1:migrate:local` uses `prisma migrate deploy`. Remote `db:d1:migrate:remote` (and **`yarn deploy:dist`**) applies **only pending** migrations, tracked in D1 table `_financely_schema_migrations` — it does **not** re-run init or wipe data. Existing production DBs are **baselined** once on first deploy with this tracker.
 
 ## DNS and custom domain
 
